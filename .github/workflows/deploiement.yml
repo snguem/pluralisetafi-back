@@ -1,0 +1,57 @@
+# Build puis déploiement automatique en production à chaque push sur main (ou lancement manuel).
+# Secret requis : Settings > Secrets and variables > Actions > DEPLOY_SSH_KEY (clé privée fournie pour CE dépôt).
+# Le serveur n'accepte de cette clé que le dépôt d'un artefact pour l'application etafi ; il le vérifie,
+# l'installe, contrôle que l'application répond et revient automatiquement à la version précédente sinon.
+name: Déploiement production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploiement-${{ github.repository }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  SERVEUR: 180.149.199.117
+  CLE_HOTE: "180.149.199.117 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFGnuwqhdbjH0VgU0F5B29bHW2HtE7t2tMsGinA80RN2"
+
+jobs:
+  build-et-deploiement:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Recherche de secrets dans le code (gitleaks)
+        run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.21.2 dir /repo --redact --no-banner
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build
+        run: mvn -B -ntp -DskipTests package
+
+      - name: Artefact (sources construites par docker compose sur le serveur)
+        run: |
+          mkdir paquet && git archive --format=tar.gz -o paquet/src.tgz HEAD
+          echo "$GITHUB_SHA" > paquet/REVISION
+          (cd paquet && sha256sum src.tgz REVISION > SHA256SUMS)
+          tar czf artefact.tgz -C paquet src.tgz REVISION SHA256SUMS
+
+      - name: Déploiement
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          test -n "$DEPLOY_SSH_KEY" || { echo "::error::Secret DEPLOY_SSH_KEY absent : voir Settings > Secrets and variables > Actions"; exit 1; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploiement && chmod 600 ~/.ssh/deploiement
+          echo "$CLE_HOTE" > ~/.ssh/known_hosts
+          ssh -T -i ~/.ssh/deploiement -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30 deployer@"$SERVEUR" < artefact.tgz
