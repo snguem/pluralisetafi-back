@@ -1,0 +1,3 @@
+# Faux positifs vérifiés le 28/11/2026 : identifiant d'utilisateur de test et secret du realm Keycloak de test (Testcontainers), différent de la prod.
+/repo/src/test/java/pluralisconseil/sn/pluralisEtatFin/api/controllers/EtatFinancierSocieteScopingIntegrationTest.java:generic-api-key:83
+/repo/src/test/resources/keycloak/realm-export.json:generic-api-key:676
