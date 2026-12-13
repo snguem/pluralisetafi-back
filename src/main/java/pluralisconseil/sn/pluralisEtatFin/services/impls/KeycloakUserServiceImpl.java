@@ -142,6 +142,8 @@ public class KeycloakUserServiceImpl implements KeycloakUserService {
                             user.getId(), user.getUsername(), user.getEmail(), user.getFirstName(),
                             user.getLastName(), Boolean.TRUE.equals(user.isEnabled()), roles);
                 })
+                // the realm is shared with other applications: keep only the accounts of this client
+                .filter(user -> !user.roles().isEmpty())
                 .collect(Collectors.toList());
     }
 
