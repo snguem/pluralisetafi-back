@@ -30,20 +30,37 @@ public class BalanceMergeServiceImpl implements BalanceMergeService {
     private final GerantEntrepriseService gerantEntrepriseService;
 
 
-    /** Remplace entièrement la feuille {@code sheetModel} du modèle par la feuille {@code balanceSheetIndex} de la balance. */
-    private EtatFinancierDto addBalanceToModel(EtatFinancierDto dto, String sheetModel, String model_path, String balance_path, int balanceSheetIndex) throws IOException {
+    /**
+     * Met la feuille {@code balanceSheetIndex} de la balance dans le modèle. Deux familles de modèles :
+     * <ul>
+     *   <li>ancien modèle ({@code BAL N} / {@code BAL N-1}) : la feuille est remplacée entièrement et les
+     *   colonnes Ext 1 à 5 sont ajoutées ;</li>
+     *   <li>nouveau modèle ({@code Balance N} / {@code Balance N-1}) : seules les cellules de saisie sont
+     *   écrites, les formules du modèle sont conservées.</li>
+     * </ul>
+     */
+    private EtatFinancierDto addBalanceToModel(EtatFinancierDto dto, boolean currentYear, String model_path, String balance_path, int balanceSheetIndex) throws IOException {
             if (!helperService.isExist(model_path))
                 throw new pluralisconseil.sn.pluralisEtatFin.exceptions.FileNotFoundException("Le fichier du model est introuvable");
 
             try (Workbook balance = new XSSFWorkbook(new FileInputStream(balance_path));
                  Workbook workbook = new XSSFWorkbook(new FileInputStream(model_path))) {
 
-            Sheet target = workbook.getSheet(sheetModel);
-            if (target == null)
-                throw new BadRequestException("Le modèle ne contient pas la feuille '" + sheetModel + "'");
+            String newName = currentYear ? BalanceInputWriter.SHEET_N : BalanceInputWriter.SHEET_N_1;
+            String oldName = currentYear ? "BAL N" : "BAL N-1";
+            Sheet source = balance.getSheetAt(balanceSheetIndex);
 
-            SheetContentReplacer.replace(target, balance.getSheetAt(balanceSheetIndex));
-            BalanceExtensionColumns.add(target);
+            Sheet newSheet = workbook.getSheet(newName);
+            if (newSheet != null) {
+                if (currentYear) BalanceInputWriter.fillBalanceN(newSheet, source);
+                else BalanceInputWriter.fillBalanceN1(newSheet, source);
+            } else {
+                Sheet target = workbook.getSheet(oldName);
+                if (target == null)
+                    throw new BadRequestException("Le modèle ne contient pas la feuille '" + oldName + "'");
+                SheetContentReplacer.replace(target, source);
+                BalanceExtensionColumns.add(target);
+            }
 
 //          path excel
             String pathExcel = model_path.replace("modele_", dto.getId()+"_etat_financier_"+dto.getEntreprise().getNameEntreprise()+dto.getAnnee_n()+"_");
@@ -71,16 +88,16 @@ public class BalanceMergeServiceImpl implements BalanceMergeService {
             if (balances.getNumberOfSheets() < 2)
                 throw new BadRequestException("Le fichier de balances doit contenir 2 feuilles : la balance N puis la balance N-1");
         }
-        addBalanceToModel(dto, "BAL N", model_path, balance_path, 0);
-        addBalanceToModel(dto, "BAL N-1", dto.getExcelPath(), balance_path, 1);
+        addBalanceToModel(dto, true, model_path, balance_path, 0);
+        addBalanceToModel(dto, false, dto.getExcelPath(), balance_path, 1);
         return dto;
     }
 
-    /** Deux fichiers : la première feuille de chacun alimente respectivement BAL N et BAL N-1. */
+    /** Deux fichiers : la première feuille de chacun alimente respectivement la balance N et la balance N-1. */
     @Override
     public EtatFinancierDto fuseBalanceToExcel(EtatFinancierDto dto, String model_path, String balance_n_path, String balance_n_1_path) throws Exception {
-        addBalanceToModel(dto, "BAL N", model_path, balance_n_path, 0);
-        addBalanceToModel(dto, "BAL N-1", dto.getExcelPath(), balance_n_1_path, 0);
+        addBalanceToModel(dto, true, model_path, balance_n_path, 0);
+        addBalanceToModel(dto, false, dto.getExcelPath(), balance_n_1_path, 0);
         return dto;
     }
 
