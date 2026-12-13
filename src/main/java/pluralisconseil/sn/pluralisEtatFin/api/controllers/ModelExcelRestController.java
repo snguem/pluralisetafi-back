@@ -19,6 +19,7 @@ import pluralisconseil.sn.pluralisEtatFin.api.models.Response;
 import pluralisconseil.sn.pluralisEtatFin.api.models.ModelExcelDto;
 import pluralisconseil.sn.pluralisEtatFin.exceptions.NotFoundException;
 import pluralisconseil.sn.pluralisEtatFin.helpers.ExcelTemplateService;
+import pluralisconseil.sn.pluralisEtatFin.helpers.ExcelToPdfConverter;
 import pluralisconseil.sn.pluralisEtatFin.helpers.HelperService;
 import pluralisconseil.sn.pluralisEtatFin.services.interfaces.ModelExcelService;
 
@@ -39,6 +40,7 @@ public class ModelExcelRestController {
     private final ModelExcelService service;
     private final ExcelTemplateService excelTemplateService;
     private final HelperService helperService;
+    private final ExcelToPdfConverter excelToPdfConverter;
     private final ModelExcelMapper mapper;
 
 
@@ -167,6 +169,27 @@ public class ModelExcelRestController {
                                 .build();
         }
 
+    }
+
+    @Operation(summary = "Exporter le model en pdf", description = "Retourne le pdf de toutes les pages du model, imprimees avec ses parametres PDF")
+    @GetMapping("/{id}/pdf")
+    public ResponseEntity<byte[]> exportPdf(@Parameter @PathVariable Long id) {
+        try {
+            var dto = service.get(id);
+            var pages = excelTemplateService.getExcelPageNames(dto.getExcelPath()).stream()
+                    .filter(nm -> !nm.toLowerCase().contains("evaluation warning")).toList();
+            var export = excelToPdfConverter.export(dto.getExcelPath(), pages, id);
+            if (export == null || export.pdf() == null || export.pdf().length == 0) {
+                return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            }
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + dto.getName().replace(" ", "_") + ".pdf")
+                    .contentType(MediaType.APPLICATION_PDF)
+                    .body(export.pdf());
+        } catch (Exception ex) {
+            log.error("Echec de la requete ({})", "ModelExcelRestController", ex);
+            return ResponseEntity.badRequest().build();
+        }
     }
 
     @Operation(summary = "Lister tout les models", description = "Cet uri prend des parametres de filtre et de page et retourn la page correspondante")
