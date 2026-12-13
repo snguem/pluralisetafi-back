@@ -52,6 +52,7 @@ public class BalanceMergeServiceImpl implements BalanceMergeService {
 
             Sheet newSheet = workbook.getSheet(newName);
             if (newSheet != null) {
+                BalanceFormatValidator.validate(source, currentYear ? "balance N" : "balance N-1", !currentYear);
                 if (currentYear) BalanceInputWriter.fillBalanceN(newSheet, source);
                 else BalanceInputWriter.fillBalanceN1(newSheet, source);
             } else {

@@ -34,6 +34,12 @@ class BalanceMergeNewModelTest {
         return dto;
     }
 
+    private static void header(Sheet sh) {
+        String[] h = {"N Compte", "Libelles", "s1 debit", "s 1 credit", "Mouv debit", "Mouv credit", "s 2 debit", " s 2 credit"};
+        Row r = sh.createRow(0);
+        for (int i = 0; i < h.length; i++) r.createCell(i).setCellValue(h[i]);
+    }
+
     /** Model with the two new sheets: a formula in the helper column and a stale input on row 2. */
     private static String newModel() throws Exception {
         Path file = Files.createTempFile("modele_", ".xlsx");
@@ -58,8 +64,7 @@ class BalanceMergeNewModelTest {
         try (Workbook wb = new XSSFWorkbook(); FileOutputStream out = new FileOutputStream(file.toFile())) {
             for (int s = 0; s < 2; s++) {
                 Sheet sh = wb.createSheet("S" + s);
-                Row h = sh.createRow(0);
-                h.createCell(0).setCellValue("N Compte");
+                header(sh);
                 Row a = sh.createRow(1);
                 a.createCell(0).setCellValue(601000);                 // numeric account
                 a.createCell(1).setCellValue("Achats");
@@ -114,7 +119,9 @@ class BalanceMergeNewModelTest {
         Path file = Files.createTempFile("balance1_", ".xlsx");
         try (Workbook wb = new XSSFWorkbook(); FileOutputStream out = new FileOutputStream(file.toFile())) {
             for (int s = 0; s < 2; s++) {
-                Row r = wb.createSheet("S" + s).createRow(1);
+                Sheet sh = wb.createSheet("S" + s);
+                header(sh);
+                Row r = sh.createRow(1);
                 r.createCell(0).setCellValue("101000");
                 r.createCell(7).setCellValue(5);
             }
@@ -134,6 +141,7 @@ class BalanceMergeNewModelTest {
         try (Workbook wb = new XSSFWorkbook(); FileOutputStream out = new FileOutputStream(file.toFile())) {
             for (int s = 0; s < 2; s++) {
                 Sheet sh = wb.createSheet("S" + s);
+                header(sh);
                 for (int r = 1; r <= 3001; r++) sh.createRow(r).createCell(0).setCellValue("6" + r);
             }
             wb.write(out);
@@ -141,5 +149,92 @@ class BalanceMergeNewModelTest {
         String model = newModel();
         assertThatThrownBy(() -> service.fuseBalanceToExcel(dto(), model, file.toString()))
                 .isInstanceOf(BadRequestException.class).hasMessageContaining("3000");
+    }
+
+    private static String workbookOf(java.util.function.Consumer<Sheet> filler) throws Exception {
+        Path file = Files.createTempFile("fmt_", ".xlsx");
+        try (Workbook wb = new XSSFWorkbook(); FileOutputStream out = new FileOutputStream(file.toFile())) {
+            for (int s = 0; s < 2; s++) filler.accept(wb.createSheet("S" + s));
+            wb.write(out);
+        }
+        return file.toString();
+    }
+
+    private void assertRefused(String balance, String reason) throws Exception {
+        String model = newModel();
+        assertThatThrownBy(() -> service.fuseBalanceToExcel(dto(), model, balance))
+                .isInstanceOf(pluralisconseil.sn.pluralisEtatFin.exceptions.InvalidBalanceFormatException.class)
+                .hasMessageStartingWith("[FORMAT_BALANCE]")
+                .hasMessageContaining(reason);
+    }
+
+    @Test
+    void headerMissing_isRefusedWithTheFormatMessage() throws Exception {
+        assertRefused(workbookOf(sh -> sh.createRow(0).createCell(0).setCellValue("601000")), "en-tête");
+    }
+
+    @Test
+    void wrongColumns_areRefused() throws Exception {
+        assertRefused(workbookOf(sh -> {
+            Row h = sh.createRow(0);
+            h.createCell(0).setCellValue("Compte");
+            h.createCell(1).setCellValue("Libelle");
+            h.createCell(2).setCellValue("Solde");
+        }), "colonnes");
+    }
+
+    @Test
+    void textInAnAmountCell_isRefusedWithItsAddress() throws Exception {
+        assertRefused(workbookOf(sh -> {
+            header(sh);
+            Row r = sh.createRow(1);
+            r.createCell(0).setCellValue("601000");
+            r.createCell(2).setCellValue("abc");
+        }), "C2");
+    }
+
+    @Test
+    void accountWithLettersAndAmounts_isRefused() throws Exception {
+        assertRefused(workbookOf(sh -> {
+            header(sh);
+            Row r = sh.createRow(1);
+            r.createCell(0).setCellValue("60X100");
+            r.createCell(2).setCellValue(5);
+        }), "ligne 2");
+    }
+
+    @Test
+    void headerOnly_isRefused() throws Exception {
+        assertRefused(workbookOf(BalanceMergeNewModelTest::header), "aucune ligne de compte");
+    }
+
+    @Test
+    void balanceN1WithOnlyTheClosingBalance_isAccepted() throws Exception {
+        Path n = Files.createTempFile("n_", ".xlsx");
+        try (Workbook wb = new XSSFWorkbook(); FileOutputStream out = new FileOutputStream(n.toFile())) {
+            Sheet sh = wb.createSheet("N");
+            header(sh);
+            Row r = sh.createRow(1);
+            r.createCell(0).setCellValue("601000");
+            r.createCell(6).setCellValue(10);
+            wb.write(out);
+        }
+        Path n1 = Files.createTempFile("n1_", ".xlsx");
+        try (Workbook wb = new XSSFWorkbook(); FileOutputStream out = new FileOutputStream(n1.toFile())) {
+            Sheet sh = wb.createSheet("N1");
+            Row h = sh.createRow(0);
+            h.createCell(0).setCellValue("N Compte");
+            h.createCell(1).setCellValue("Libelles");
+            h.createCell(2).setCellValue("Solde debit");
+            h.createCell(3).setCellValue("Solde credit");
+            Row r = sh.createRow(1);
+            r.createCell(0).setCellValue("601000");
+            r.createCell(2).setCellValue(7);
+            wb.write(out);
+        }
+        EtatFinancierDto res = service.fuseBalanceToExcel(dto(), newModel(), n.toString(), n1.toString());
+        try (Workbook wb = new XSSFWorkbook(new FileInputStream(res.getExcelPath()))) {
+            assertThat(wb.getSheet("Balance N-1").getRow(1).getCell(2).getNumericCellValue()).isEqualTo(7.0);
+        }
     }
 }
