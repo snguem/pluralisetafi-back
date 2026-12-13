@@ -34,14 +34,27 @@ public class JobConverterExcelPdflService implements ExcelToPdfConverter {
             InputStream is = new FileInputStream(excelPath);
             Workbook workbook = new XSSFWorkbook(is);
 
-//            suppression des pages qui ne sont pas dans la liste
+            // Les pages qui ne sont pas dans la liste sont masquées, pas supprimées : les formules des pages
+            // exportées (page de garde, notes...) lisent leurs valeurs (Paramètres, balances) et casseraient.
+            // LibreOffice n'imprime pas une feuille masquée sans zone d'impression.
+            int firstExported = -1;
+            for (int i = 0; i < workbook.getNumberOfSheets(); i++) {
+                if (pages.contains(workbook.getSheetName(i).toLowerCase())) { firstExported = i; break; }
+            }
+            if (firstExported >= 0) {
+                workbook.setActiveSheet(firstExported);
+                workbook.setFirstVisibleTab(firstExported);
+            }
             for (int i = workbook.getNumberOfSheets() - 1; i >= 0; i--) {
                 Sheet currentSheet = workbook.getSheetAt(i);
                 String sheetName = currentSheet.getSheetName().toLowerCase();
 
                 if (!pages.contains(sheetName)) {
-                    workbook.removeSheetAt(i);
+                    currentSheet.setSelected(false);
+                    workbook.removePrintArea(i);
+                    workbook.setSheetHidden(i, true);
                 }else{
+                    workbook.setSheetHidden(i, false);
 //                    currentSheet.setFitToPage(true);
                     PrintSetup ps = currentSheet.getPrintSetup();
 

@@ -13,6 +13,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 import org.springframework.web.multipart.MultipartFile;
 import pluralisconseil.sn.pluralisEtatFin.api.mappers.ModelExcelMapper;
 import pluralisconseil.sn.pluralisEtatFin.api.models.Response;
@@ -174,10 +176,21 @@ public class ModelExcelRestController {
     @Operation(summary = "Exporter le model en pdf", description = "Retourne le pdf de toutes les pages du model, imprimees avec ses parametres PDF")
     @GetMapping("/{id}/pdf")
     public ResponseEntity<byte[]> exportPdf(@Parameter @PathVariable Long id) {
+        return exportPdfPages(id, null);
+    }
+
+    @Operation(summary = "Exporter des pages du model en pdf", description = "Retourne le pdf des pages choisies du model (dans l'ordre du fichier), imprimees avec ses parametres PDF")
+    @PostMapping("/{id}/pdf")
+    public ResponseEntity<byte[]> exportPdfPages(@Parameter @PathVariable Long id, @RequestBody(required = false) List<String> pagesNames) {
         try {
             var dto = service.get(id);
             var pages = excelTemplateService.getExcelPageNames(dto.getExcelPath()).stream()
                     .filter(nm -> !nm.toLowerCase().contains("evaluation warning")).toList();
+            if (pagesNames != null) {
+                var wanted = pagesNames.stream().map(String::toLowerCase).collect(java.util.stream.Collectors.toSet());
+                pages = pages.stream().filter(nm -> wanted.contains(nm.toLowerCase())).toList();
+                if (pages.isEmpty()) return ResponseEntity.badRequest().build();
+            }
             var export = excelToPdfConverter.export(dto.getExcelPath(), pages, id);
             if (export == null || export.pdf() == null || export.pdf().length == 0) {
                 return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();

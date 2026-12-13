@@ -34,6 +34,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/public/**").permitAll()
                         .requestMatchers("/admin/**").hasRole("ADMIN_PLATEFORME")
                         // models and their configuration are global, shared by every société: read-only for them
+                        // exporting a model to PDF only reads it (the pages chosen are sent in the body)
+                        .requestMatchers(HttpMethod.POST, "/models/*/pdf").authenticated()
                         .requestMatchers(HttpMethod.POST, "/models/**", "/config-model-excel/**").hasRole("ADMIN_PLATEFORME")
                         .requestMatchers(HttpMethod.PUT, "/models/**", "/config-model-excel/**").hasRole("ADMIN_PLATEFORME")
                         .requestMatchers(HttpMethod.DELETE, "/models/**", "/config-model-excel/**").hasRole("ADMIN_PLATEFORME")
