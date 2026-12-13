@@ -237,4 +237,35 @@ class BalanceMergeNewModelTest {
             assertThat(wb.getSheet("Balance N-1").getRow(1).getCell(2).getNumericCellValue()).isEqualTo(7.0);
         }
     }
+
+    @Test
+    void balanceNAlone_oneSheetFile_leavesBalanceN1Empty() throws Exception {
+        Path one = Files.createTempFile("one_", ".xlsx");
+        try (Workbook wb = new XSSFWorkbook(); FileOutputStream out = new FileOutputStream(one.toFile())) {
+            Sheet sh = wb.createSheet("N");
+            header(sh);
+            Row r = sh.createRow(1);
+            r.createCell(0).setCellValue("601000");
+            r.createCell(2).setCellValue(5);
+            wb.write(out);
+        }
+        // a previous Balance N-1 must be cleared too
+        String firstImport = service.fuseBalanceToExcel(dto(), newModel(), balanceFile()).getExcelPath();
+        EtatFinancierDto res = service.fuseBalanceToExcel(dto(), firstImport, one.toString());
+        try (Workbook wb = new XSSFWorkbook(new FileInputStream(res.getExcelPath()))) {
+            assertThat(wb.getSheet("Balance N").getRow(1).getCell(2).getNumericCellValue()).isEqualTo(5.0);
+            assertThat(wb.getSheet("Balance N-1").getRow(1).getCell(0).getCellType()).isEqualTo(CellType.BLANK);
+            assertThat(wb.getSheet("Balance N-1").getRow(1).getCell(5).getCellFormula()).isEqualTo("TRIM(A2&\"\")");
+        }
+    }
+
+    @Test
+    void twoFilesWithoutN1_fillsBalanceNOnly() throws Exception {
+        EtatFinancierDto res = service.fuseBalanceToExcel(dto(), newModel(), balanceFile(), null);
+        try (Workbook wb = new XSSFWorkbook(new FileInputStream(res.getExcelPath()))) {
+            assertThat(wb.getSheet("Balance N").getRow(1).getCell(0).getStringCellValue()).isEqualTo("601000");
+            Cell c = wb.getSheet("Balance N-1").getRow(1).getCell(0);
+            assertThat(c == null || c.getCellType() == CellType.BLANK).isTrue();
+        }
+    }
 }

@@ -64,6 +64,11 @@ final class BalanceInputWriter {
         write(target, rows, COLUMNS_N_1);
     }
 
+    /** No Balance N-1 given: the sheet is emptied so the model falls back on the opening balances of Balance N. */
+    static void clearBalanceN1(Sheet target) {
+        write(target, List.of(), COLUMNS_N_1);
+    }
+
     private static void write(Sheet target, List<Object[]> rows, int columns) {
         if (rows.size() > MAX_ACCOUNTS)
             throw new BadRequestException("La balance contient " + rows.size() + " comptes : le modèle en accepte "

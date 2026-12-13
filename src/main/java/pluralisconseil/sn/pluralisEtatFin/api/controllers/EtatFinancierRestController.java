@@ -162,7 +162,7 @@ public class EtatFinancierRestController {
             Authentication authentication,
             @Parameter(name = "id", description = "l'id de l'etat financier a mettre a jour") @PathVariable("id") Long id,
             @RequestPart("balance_n") MultipartFile balance,
-            @RequestPart("balance_n_1") MultipartFile balance_n
+            @RequestPart(value = "balance_n_1", required = false) MultipartFile balance_n
     ) {
         try {
             requireWriteOwnership(id, authentication);
@@ -181,7 +181,7 @@ public class EtatFinancierRestController {
         }
     }
 
-    @Operation(summary = "Creer les fichier excels balance n et n-1 a partir d'un seul fichier", description = "Cet uri prend l'id d'un etat financier et un fichier de balances de 2 feuilles : la balance N puis la balance N-1")
+    @Operation(summary = "Creer les fichier excels balance n et n-1 a partir d'un seul fichier", description = "Cet uri prend l'id d'un etat financier et un fichier de balances : la balance N seule (1 feuille) ou la balance N puis la balance N-1 (2 feuilles)")
     @ApiResponses(value = {@ApiResponse(responseCode = "201", description = "Success"), @ApiResponse(responseCode = "400", description = "Request sent by the client was syntactically incorrect"), @ApiResponse(responseCode = "500", description = "Internal server error during request processing")})
     @PutMapping(value = "/{id}/annees-balances-n",consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)

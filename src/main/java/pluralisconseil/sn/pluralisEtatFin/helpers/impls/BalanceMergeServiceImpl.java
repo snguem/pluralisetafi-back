@@ -78,27 +78,51 @@ public class BalanceMergeServiceImpl implements BalanceMergeService {
             }
     }
 
+    /** Pas de balance N-1 : la feuille du modèle est vidée (le nouveau modèle reprend alors les soldes d'ouverture de la balance N). */
+    private void clearBalanceN1(EtatFinancierDto dto) throws IOException {
+        String path = dto.getExcelPath();
+        try (Workbook workbook = new XSSFWorkbook(new FileInputStream(path))) {
+            Sheet sheet = workbook.getSheet(BalanceInputWriter.SHEET_N_1);
+            if (sheet != null) {
+                BalanceInputWriter.clearBalanceN1(sheet);
+            } else if ((sheet = workbook.getSheet("BAL N-1")) != null) {
+                for (int r = sheet.getLastRowNum(); r >= 1; r--) {
+                    Row row = sheet.getRow(r);
+                    if (row != null) sheet.removeRow(row);
+                }
+            } else {
+                return;
+            }
+            workbook.setForceFormulaRecalculation(true);
+            try (FileOutputStream out = new FileOutputStream(path)) {
+                workbook.write(out);
+            }
+        }
+    }
+
     /**
-     * Un seul fichier de balances : il doit contenir deux feuilles, la première pour la balance N
-     * et la seconde pour la balance N-1. Quelle que soit la source de la balance, c'est la même
-     * règle (norme OHADA).
+     * Un seul fichier de balances : une feuille (balance N seule) ou deux feuilles, la première pour
+     * la balance N et la seconde pour la balance N-1. Quelle que soit la source de la balance, c'est
+     * la même règle (norme OHADA).
      */
     @Override
     public EtatFinancierDto fuseBalanceToExcel(EtatFinancierDto dto, String model_path, String balance_path) throws Exception {
+        int sheets;
         try (Workbook balances = new XSSFWorkbook(new FileInputStream(balance_path))) {
-            if (balances.getNumberOfSheets() < 2)
-                throw new BadRequestException("Le fichier de balances doit contenir 2 feuilles : la balance N puis la balance N-1");
+            sheets = balances.getNumberOfSheets();
         }
         addBalanceToModel(dto, true, model_path, balance_path, 0);
-        addBalanceToModel(dto, false, dto.getExcelPath(), balance_path, 1);
+        if (sheets >= 2) addBalanceToModel(dto, false, dto.getExcelPath(), balance_path, 1);
+        else clearBalanceN1(dto);
         return dto;
     }
 
-    /** Deux fichiers : la première feuille de chacun alimente respectivement la balance N et la balance N-1. */
+    /** Deux fichiers : la première feuille de chacun alimente respectivement la balance N et la balance N-1 (facultative). */
     @Override
     public EtatFinancierDto fuseBalanceToExcel(EtatFinancierDto dto, String model_path, String balance_n_path, String balance_n_1_path) throws Exception {
         addBalanceToModel(dto, true, model_path, balance_n_path, 0);
-        addBalanceToModel(dto, false, dto.getExcelPath(), balance_n_1_path, 0);
+        if (balance_n_1_path == null || balance_n_1_path.isBlank()) clearBalanceN1(dto);
+        else addBalanceToModel(dto, false, dto.getExcelPath(), balance_n_1_path, 0);
         return dto;
     }
 

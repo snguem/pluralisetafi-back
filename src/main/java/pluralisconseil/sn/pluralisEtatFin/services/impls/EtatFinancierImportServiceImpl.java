@@ -83,17 +83,18 @@ public class EtatFinancierImportServiceImpl implements EtatFinancierImportServic
             EntrepriseSubstituteDto entreprise = dto.getEntreprise();
 
             String balanceNTemp = helperService.saveTempFile(balanceN);
-            String balanceN1Temp = helperService.saveTempFile(balanceN1);
+            boolean withN1 = balanceN1 != null && !balanceN1.isEmpty();
+            String balanceN1Temp = withN1 ? helperService.saveTempFile(balanceN1) : null;
 
             EtatFinancierDto fused;
-            if (balanceN1Temp != null && balanceNTemp != null) {
+            if (balanceNTemp != null && (!withN1 || balanceN1Temp != null)) {
                 fused = balanceMergeService.fuseBalanceToExcel(dto, model.getExcelPath(), balanceNTemp, balanceN1Temp);
             } else {
                 helperService.removesTemp(Arrays.asList(balanceNTemp, balanceN1Temp));
                 throw new BalanceMergeUnavailableException("Impossible de fusionner les balances");
             }
 
-            return finalizeFusedImport(entreprise, List.of(balanceNTemp, balanceN1Temp), fused);
+            return finalizeFusedImport(entreprise, withN1 ? List.of(balanceNTemp, balanceN1Temp) : List.of(balanceNTemp), fused);
         } catch (BalanceMergeUnavailableException ex) {
             // Matches the controller's current `return Response.exception()...` on this branch:
             // no service.delete(etatFinancierId) call here.

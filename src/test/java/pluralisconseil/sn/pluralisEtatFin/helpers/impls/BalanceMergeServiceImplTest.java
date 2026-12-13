@@ -261,15 +261,17 @@ class BalanceMergeServiceImplTest {
     }
 
     @Test
-    void fuseBalanceToExcel_singleFileWithOneSheet_isRejectedAndWritesNothing() throws Exception {
-        String modelPath = WorkbookTestFixtures.modelWithSheets(List.of("BAL N", "BAL N-1"), 10);
+    void fuseBalanceToExcel_singleFileWithOneSheet_fillsBalNOnly_andEmptiesBalN1() throws Exception {
+        String modelPath = WorkbookTestFixtures.modelWithSheetsAndCellValue(List.of("BAL N", "BAL N-1"), 10, "BAL N-1", 3, 0, "LEFTOVER");
         String balances = WorkbookTestFixtures.balanceWorkbook(List.<Object[]>of(new Object[]{"601000", "Achats", 100.0}));
-        EtatFinancierDto dto = newDto();
 
-        assertThatThrownBy(() -> balanceMergeService.fuseBalanceToExcel(dto, modelPath, balances))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("2 feuilles");
-        assertThat(dto.getExcelPath()).isNull();
+        EtatFinancierDto result = balanceMergeService.fuseBalanceToExcel(newDto(), modelPath, balances);
+
+        try (Workbook wb = new XSSFWorkbook(new FileInputStream(result.getExcelPath()))) {
+            assertThat(wb.getSheet("BAL N").getRow(1).getCell(0).getStringCellValue()).isEqualTo("601000");
+            Row leftover = wb.getSheet("BAL N-1").getRow(3);
+            assertThat(leftover == null || leftover.getCell(0) == null).isTrue();
+        }
     }
 
     @Test
