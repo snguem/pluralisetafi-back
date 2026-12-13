@@ -121,6 +121,14 @@ class SocieteServiceImplTest {
     }
 
     @Test
+    void create_withoutAdmin_createsTheSocieteOnly() {
+        var dto = societeService.create("Cabinet Sans Admin", null, null, null, null, null);
+
+        assertThat(dto.getId()).isNotNull();
+        assertThat(userSocieteService.listMembers(dto.getId())).isEmpty();
+    }
+
+    @Test
     void get_returnsThePreviouslyCreatedSociete() {
         var created = societeService.create("Cabinet Nafi",
                 "admin.nafi", "admin.nafi@cabinet.sn", "Admin", "Nafi", "Temp1234!");

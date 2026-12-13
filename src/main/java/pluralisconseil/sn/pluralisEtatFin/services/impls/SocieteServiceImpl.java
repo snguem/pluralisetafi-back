@@ -37,9 +37,12 @@ public class SocieteServiceImpl implements SocieteService {
                 .build();
         Societe saved = repository.save(entity);
 
-        String newUserId = keycloakUserService.createCollaborator(
-                adminUsername, adminEmail, adminFirstName, adminLastName, adminTemporaryPassword, "ADMIN_COMPTE");
-        userSocieteService.attach(newUserId, saved.getId(), "ADMIN_COMPTE");
+        // the société admin is optional: without one, the platform admin manages the société
+        if (adminUsername != null && !adminUsername.isBlank()) {
+            String newUserId = keycloakUserService.createCollaborator(
+                    adminUsername, adminEmail, adminFirstName, adminLastName, adminTemporaryPassword, "ADMIN_COMPTE");
+            userSocieteService.attach(newUserId, saved.getId(), "ADMIN_COMPTE");
+        }
 
         return mapper.asDto(saved);
     }
