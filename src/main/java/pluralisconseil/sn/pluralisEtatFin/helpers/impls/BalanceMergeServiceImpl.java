@@ -221,7 +221,7 @@ public class BalanceMergeServiceImpl implements BalanceMergeService {
                         if (value!=null)
 
                             // Insérer/modifier la valeur de la cellule
-                            cell.setCellValue((String) value);
+                            setCellValue(cell, value);
                         }
                 }
 
@@ -289,7 +289,7 @@ public class BalanceMergeServiceImpl implements BalanceMergeService {
                                         // Invoker la méthode getter
                                         Object value = getterMethod.invoke(banque);
 
-                                        cell.setCellValue(value != null ? (String) value : "");
+                                        setCellValue(cell, value);
                                         col_+=10;
                                     }
                                 }
@@ -310,7 +310,7 @@ public class BalanceMergeServiceImpl implements BalanceMergeService {
                                         // Invoker la méthode getter
                                         Object value = getterMethod.invoke(dirigeant);
 
-                                        cell.setCellValue(value!=null ? (String) value : "");
+                                        setCellValue(cell, value);
                                     }
                                 }
                             } else if (configDtoE.getField().toLowerCase().contains("gerant")) {
@@ -329,7 +329,7 @@ public class BalanceMergeServiceImpl implements BalanceMergeService {
                                         // Invoker la méthode getter
                                         Object value = getterMethod.invoke(gerant);
 
-                                        cell.setCellValue(value!=null ? (String) value:"");
+                                        setCellValue(cell, value);
                                     }
                                 }
                             } else if (configDtoE.getField().toLowerCase().contains("activite")) {
@@ -385,9 +385,9 @@ public class BalanceMergeServiceImpl implements BalanceMergeService {
 
                                             if (field_entity.toLowerCase().contains("montant")){
                                                 cell = page.getRow(ligne).getCell(configDtoE.getC_number()+1+i);
-                                                cell.setCellValue((Double) value);
+                                                setCellValue(cell, value);
                                             }else{
-                                                cell.setCellValue(value != null ? (String) value:"");
+                                                setCellValue(cell, value);
                                             }
                                         }
                                     }
@@ -444,7 +444,7 @@ public class BalanceMergeServiceImpl implements BalanceMergeService {
                         // Invoker la méthode getter
                         Object value = getterMethod.invoke(entrepriseDto);
 
-                        cell.setCellValue(value != null ? (String) value:"");
+                        setCellValue(cell, value);
                     }
 
                 }
@@ -460,5 +460,16 @@ public class BalanceMergeServiceImpl implements BalanceMergeService {
             workbook.close();
             return dto;
 
+    }
+
+    /** Writes any value read from a getter: text, number or date (a date used to fail with a String cast). */
+    private static void setCellValue(Cell cell, Object value) {
+        if (value == null) cell.setCellValue("");
+        else if (value instanceof Number n) cell.setCellValue(n.doubleValue());
+        else if (value instanceof java.util.Date d) {
+            cell.setCellValue(new java.text.SimpleDateFormat("dd/MM/yyyy").format(d));
+        } else if (value instanceof java.time.LocalDate d) {
+            cell.setCellValue(d.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")));
+        } else cell.setCellValue(String.valueOf(value));
     }
 }
