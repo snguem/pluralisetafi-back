@@ -33,7 +33,7 @@ class ModelExcelPdfFromFileTest {
         when(converter.export(temps.capture(), anyList(), eq(7L))).thenReturn(new PdfExport(new byte[]{1, 2, 3}, 2, 1));
 
         var file = new MockMultipartFile("excel", "etat.xlsx", "application/octet-stream", new byte[]{9});
-        var response = controller.exportPdfFromFile(7L, file, List.of("bilan", "note 1"));
+        var response = controller.exportPdfFromFile(7L, file, "[\"bilan\",\"note 1\"]");
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertArrayEquals(new byte[]{1, 2, 3}, response.getBody());

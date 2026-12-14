@@ -229,9 +229,13 @@ public class ModelExcelRestController {
     @PostMapping(value = "/{id}/pdf-file", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<byte[]> exportPdfFromFile(@Parameter @PathVariable Long id,
                                                     @RequestPart("excel") MultipartFile excel,
-                                                    @RequestParam(value = "pages", required = false) List<String> pagesNames) {
+                                                    @RequestParam(value = "pages", required = false) String pagesJson) {
         Path temp = null;
         try {
+            // one single part holding a JSON array: Tomcat caps the number of multipart parts
+            List<String> pagesNames = pagesJson == null || pagesJson.isBlank() ? null
+                    : new com.fasterxml.jackson.databind.ObjectMapper().readValue(pagesJson,
+                        new com.fasterxml.jackson.core.type.TypeReference<List<String>>() { });
             service.get(id);   // the model must exist
             temp = Files.createTempFile("pdf_excel_", ".xlsx");
             excel.transferTo(temp);
