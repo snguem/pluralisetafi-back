@@ -222,8 +222,8 @@ public class ModelExcelRestController {
     public void deleteModelExcel(@PathVariable("id") Long id) {
         try {
             ModelExcelDto dto = service.get(id);
-            helperService.remove(dto.getExcelPath());
             service.delete(id);
+            helperService.remove(dto.getExcelPath());
         } catch (Exception e) {
             log.error("Echec de la requete ({})", "ModelExcelRestController", e);
             throw new RuntimeException(e);

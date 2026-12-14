@@ -21,6 +21,7 @@ import java.util.Objects;
 public class ModelExcelServiceImpl implements ModelExcelService {
     private final ModelExcelRepository repository;
     private final ModelExcelMapper mapper;
+    private final pluralisconseil.sn.pluralisEtatFin.data.repositories.ModelPdfPageRepository pdfPageRepository;
 
     @Override
     public ModelExcelDto create(ModelExcelDto dto) {
@@ -40,11 +41,14 @@ public class ModelExcelServiceImpl implements ModelExcelService {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
     public void delete(Long id) {
         if(!repository.existsById(id)) {
             throw new RuntimeException("ModelExcel not found");
         }
+        pdfPageRepository.deleteAllByModel_Id(id);
         repository.deleteById(id);
+        repository.flush();
     }
 
     @Override

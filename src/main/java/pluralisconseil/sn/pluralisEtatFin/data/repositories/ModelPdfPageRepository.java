@@ -11,5 +11,7 @@ import java.util.Optional;
 public interface ModelPdfPageRepository extends JpaRepository<ModelPdfPage, Long> {
     List<ModelPdfPage> findAllByModel_IdOrderBySheetNameAsc(Long modelId);
 
+    void deleteAllByModel_Id(Long modelId);
+
     Optional<ModelPdfPage> findByModel_IdAndSheetNameIgnoreCase(Long modelId, String sheetName);
 }
