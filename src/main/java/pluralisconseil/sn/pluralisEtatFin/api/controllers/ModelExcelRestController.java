@@ -205,6 +205,67 @@ public class ModelExcelRestController {
         }
     }
 
+    /** The sheets of an Excel file sent for the occasion: nothing is stored, the temporary copy is deleted at once. */
+    @Operation(summary = "Lister les pages d'un fichier excel envoye", description = "Retourne les noms des feuilles du fichier, sans le conserver")
+    @PostMapping(value = "/excel-pages", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<Response<Object>> excelPages(@RequestPart("excel") MultipartFile excel) {
+        Path temp = null;
+        try {
+            temp = Files.createTempFile("pdf_excel_", ".xlsx");
+            excel.transferTo(temp);
+            var pages = excelTemplateService.getExcelPageNames(temp.toString()).stream()
+                    .filter(nm -> !nm.toLowerCase().contains("evaluation warning")).toList();
+            return ResponseEntity.ok(Response.ok().setPayload(pages));
+        } catch (Exception ex) {
+            log.error("Echec de la requete ({})", "ModelExcelRestController", ex);
+            return ResponseEntity.badRequest().body(Response.badRequest().setMessage("Fichier Excel illisible"));
+        } finally {
+            deleteQuietly(temp);
+        }
+    }
+
+    /** PDF of an Excel file sent for the occasion, printed with the settings of the chosen model. Nothing is stored. */
+    @Operation(summary = "Convertir un fichier excel en pdf avec les parametres d'un model", description = "Le fichier est converti a la volee avec les parametres PDF du model, puis supprime")
+    @PostMapping(value = "/{id}/pdf-file", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<byte[]> exportPdfFromFile(@Parameter @PathVariable Long id,
+                                                    @RequestPart("excel") MultipartFile excel,
+                                                    @RequestParam(value = "pages", required = false) List<String> pagesNames) {
+        Path temp = null;
+        try {
+            service.get(id);   // the model must exist
+            temp = Files.createTempFile("pdf_excel_", ".xlsx");
+            excel.transferTo(temp);
+            var pages = excelTemplateService.getExcelPageNames(temp.toString()).stream()
+                    .filter(nm -> !nm.toLowerCase().contains("evaluation warning")).toList();
+            if (pagesNames != null && !pagesNames.isEmpty()) {
+                var wanted = pagesNames.stream().map(String::toLowerCase).collect(java.util.stream.Collectors.toSet());
+                pages = pages.stream().filter(nm -> wanted.contains(nm.toLowerCase())).toList();
+            }
+            if (pages.isEmpty()) return ResponseEntity.badRequest().build();
+            var export = excelToPdfConverter.export(temp.toString(), pages, id);
+            if (export == null || export.pdf() == null || export.pdf().length == 0) {
+                return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            }
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=converted.pdf")
+                    .header("X-Pdf-Sheets", String.valueOf(export.sheets()))
+                    .header("X-Pdf-Model-Settings", String.valueOf(export.sheetsWithModelSettings()))
+                    .header(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, "X-Pdf-Sheets, X-Pdf-Model-Settings")
+                    .contentType(MediaType.APPLICATION_PDF)
+                    .body(export.pdf());
+        } catch (Exception ex) {
+            log.error("Echec de la requete ({})", "ModelExcelRestController", ex);
+            return ResponseEntity.badRequest().build();
+        } finally {
+            deleteQuietly(temp);
+        }
+    }
+
+    private static void deleteQuietly(Path path) {
+        if (path == null) return;
+        try { Files.deleteIfExists(path); } catch (IOException ignored) { }
+    }
+
     @Operation(summary = "Lister tout les models", description = "Cet uri prend des parametres de filtre et de page et retourn la page correspondante")
     @ApiResponses(value = {@ApiResponse(responseCode = "200"), @ApiResponse(responseCode = "500")})
     @GetMapping("/all")
